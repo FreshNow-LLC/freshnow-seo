@@ -1,0 +1,41 @@
+{
+  "name": "freshnow-seo",
+  "version": "0.1.0",
+  "description": "Find out why nobody is finding your website. A free, open-source SEO check that runs on your own computer.",
+  "license": "MIT",
+  "type": "module",
+  "engines": {
+    "node": ">=22.19"
+  },
+  "scripts": {
+    "start": "vite build --logLevel warn && node server/index.ts",
+    "dev": "node server/index.ts --dev",
+    "check": "node cli.ts",
+    "test": "node --test \"test/*.test.ts\"",
+    "typecheck": "tsc --noEmit",
+    "build": "vite build"
+  },
+  "dependencies": {
+    "htmlparser2": "^12.0.0",
+    "undici": "^8.14.1"
+  },
+  "devDependencies": {
+    "@fontsource-variable/overpass": "^6.0.0",
+    "@types/node": "^26.6.12",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@vanilla-extract/css": "^1.21.3",
+    "@vanilla-extract/dynamic": "^2.1.5",
+    "@vanilla-extract/vite-plugin": "^5.2.6",
+    "@vitejs/plugin-react": "^6.4.0",
+    "radix-ui": "^1.10.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6"
+  },
+  "private": true,
+  "overrides": {
+    "css-what": "^8.1.0"
+  }
+}
