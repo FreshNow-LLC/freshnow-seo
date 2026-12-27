@@ -36,6 +36,20 @@ Give the three fixes that matter most, each with why, who can do it, and the exa
 Don't inflate a small item to fill the list. If the site is clean, say so, and move on to demand and links: a working
 site that nobody has heard of still gets no traffic.
 
+The report also has parts that aren't problems by themselves:
+
+- **Business details:** what the site tells people and machines about its name, address and phone. If they conflict, ask
+  the owner which is right. Don't pick one.
+- **Structured data, ready to paste:** made only from facts on the site. Have the owner check each line. Add opening hours
+  and the rest only if they give them to you. Replace any older block instead of adding a second. `--schema business.html`
+  saves it.
+- **Questions:** which headings ask something, and whether the text under them answers it.
+- **llms.txt:** optional, and `--llms llms.txt` saves a draft. Google doesn't use it and most AI crawlers never ask for it.
+  It is most useful for software documentation. Never call a missing one a problem.
+
+Short, direct answers help readers. Don't present a word count, FAQ structured data or splitting pages into chunks as a
+way to rank in AI search. Google says none of them is needed, and it stopped showing FAQ results in May 2026.
+
 Then read the main pages yourself for what the checker can't judge:
 
 - Do pages contradict each other on price, hours, address or what is on offer?
@@ -54,7 +68,11 @@ Never invent a fact about the business. Leave a clearly marked gap and ask.
 
 For AI answers, run `npm start` and open http://localhost:5273/#answers. It asks ChatGPT, Perplexity, Gemini, Claude, Copilot
 and Google's AI the owner's questions, shows who gets named and which sources are used, and drafts pages. It needs the
-owner's own keys, or answers pasted in by hand. Never ask for a key in chat; they enter it in Set up.
+owner's own keys, or answers pasted in by hand. Never ask for a key in chat; they enter it in Set up. If customers are
+local, have them add their town there too.
+
+"Named, not linked" means AI knows the business from other sites, so give it a page that answers the question. "Linked, not
+named" means AI uses the page without recommending the business, so say plainly on that page who it is and what it offers.
 
 Read `references/growth.md` for keywords, content, listings, AI-visibility tests and measuring progress.
 
