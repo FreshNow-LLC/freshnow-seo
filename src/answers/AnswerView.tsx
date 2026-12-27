@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { engine } from '../../core/answers/engines.ts'
+import { askFrom, engine } from '../../core/answers/engines.ts'
 import { nameTest, type Measured } from '../../core/answers/measure.ts'
 import type { EngineId, Project, ProjectState } from '../../core/answers/types.ts'
 import * as r from '../styles/report.css.ts'
@@ -43,8 +43,8 @@ export function AnswerView({ prompt, id, m, project, example, onClose, onData }:
           <h3 className={r.h3}>{a ? 'Replace it with your own' : 'Add an answer by hand'}</h3>
           <p>No key needed. Ask {e.name} in your browser, in a new private chat, then paste the whole answer here.</p>
           <div className={s.row}>
-            <button type="button" className={r.button} onClick={async () => { try { await navigator.clipboard.writeText(prompt); setCopied(true) } catch { /* the question is on screen */ } }}>{copied ? 'Copied' : 'Copy the question'}</button>
-            <a href={e.ask + (e.ask.endsWith('=') ? encodeURIComponent(prompt) : '')} target="_blank" rel="noreferrer noopener">Open {e.name}</a>
+            <button type="button" className={r.button} onClick={async () => { try { await navigator.clipboard.writeText(askFrom(prompt, project)); setCopied(true) } catch { /* the question is on screen */ } }}>{copied ? 'Copied' : 'Copy the question'}</button>
+            <a href={e.ask + (e.ask.endsWith('=') ? encodeURIComponent(askFrom(prompt, project)) : '')} target="_blank" rel="noreferrer noopener">Open {e.name}</a>
           </div>
           <label className={s.field}><span className={s.label}>The answer</span><textarea className={s.box} rows={6} value={text} onChange={(x) => setText(x.target.value)} /></label>
           {problem && <p className={s.warn}>{problem.message}. {problem.hint}</p>}

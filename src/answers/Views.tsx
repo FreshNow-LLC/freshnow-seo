@@ -21,6 +21,25 @@ function Square({ cell, names, label, onOpen }: { cell: Cell | undefined; names:
   return <button type="button" className={s.cells[kind]} aria-label={`${label}: ${says}`} title={says} onClick={onOpen}>{big && <span className={s.cellBig}>{big}</span>}{small && <span className={s.cellSmall}>{small}</span>}</button>
 }
 
+const WAYS = [
+  { k: 'both', name: 'Named and linked', color: s.paint.you, next: 'The best result. Keep those pages current.' },
+  { k: 'namedOnly', name: 'Named, not linked', color: '#7dbb9c', next: 'AI knows you from other sites. Give it a page of yours that answers the question.' },
+  { k: 'citedOnly', name: 'Linked, not named', color: s.paint.second, next: 'AI uses your page but doesn\'t recommend you. Say plainly on that page who you are and who it is for, and get mentioned on other sites.' },
+  { k: 'neither', name: 'Neither', color: '#cfd9d4', next: 'Start with the questions under Write, and the places under Sources.' },
+] as const
+
+/** Being named and being linked are different things, with different fixes. */
+export function Outcome({ m }: { m: Measured }) {
+  if (!m.open.answers) return null
+  return (
+    <section style={{ marginTop: t.space.xl }}>
+      <h2 className={r.h2}>Named, linked, or both</h2>
+      <div className={s.stack} aria-hidden>{WAYS.filter((w) => m.outcome[w.k]).map((w) => <div key={w.k} className={s.stackPart} style={{ flex: m.outcome[w.k], background: w.color }} title={`${w.name}: ${m.outcome[w.k]}`} />)}</div>
+      <dl className={s.ways}>{WAYS.map((w) => <div key={w.k}><dt><Key color={w.color}><strong>{w.name}: {m.outcome[w.k]}</strong></Key></dt><dd>{m.outcome[w.k] ? w.next : ''}</dd></div>)}</dl>
+    </section>
+  )
+}
+
 export function Named({ m, project, onOpen }: { m: Measured; project: Project; onOpen: (prompt: string, e: EngineId) => void }) {
   const cols = ENGINES.filter((e) => e.kind === 'ai' && (project.engines.includes(e.id) || m.rows.some((x) => x.cells[e.id])))
   const names = new Map(m.standings.map((x) => [x.brand.id, x.brand.name]))
@@ -114,7 +133,9 @@ export function Sources({ m }: { m: Measured }) {
   const total = m.sites.reduce((n, x) => n + x.answers, 0)
   const kinds = (Object.keys(KIND) as SiteKind[]).map((k) => ({ k, n: m.sites.filter((x) => x.kind === k).reduce((n, x) => n + x.answers, 0) })).filter((x) => x.n)
   const most = m.sites[0].answers
-  const list = m.sites.filter((x) => (x.kind === 'reviews' || x.kind === 'community' || x.kind === 'other') && x.withYou < x.answers).slice(0, 5)
+  // Review sites and forums first: anyone can join those. Then the ones that already back a rival.
+  const joinable = (x: Measured['sites'][number]) => (x.kind === 'other' ? 0 : 1)
+  const list = m.sites.filter((x) => (x.kind === 'reviews' || x.kind === 'community' || x.kind === 'other') && x.withYou < x.answers).sort((a, b) => joinable(b) - joinable(a) || b.withRival - a.withRival || b.answers - a.answers).slice(0, 6)
   return (
     <>
       <p className={r.lead}>Where AI gets its answers. Your site is linked in {m.citing.you} of the {count(m.citing.answers, 'answer')} that show sources.</p>
@@ -133,7 +154,7 @@ export function Sources({ m }: { m: Measured }) {
       ))}</div>
       {m.sites.length > 15 && <p style={{ marginTop: t.space.s }}><button type="button" className={r.linkish} onClick={() => setAll(!all)}>{all ? 'Show fewer' : `Show all ${m.sites.length}`}</button></p>}
       {list.length > 0 && <><h2 className={r.h2} style={{ marginTop: t.space.xl }}>Places worth getting into</h2><p className={r.lead}>AI already trusts these for your questions, and often answers without you. Ask to be listed or reviewed, or answer honestly where people ask. Don't buy links or post as someone else.</p>
-        <ul className={r.blind}>{list.map((x) => <li key={x.host}><strong>{x.host}</strong><br />{count(x.answers - x.withYou, 'answer')} used it and left you out. Start with <a href={x.pages[0].url} target="_blank" rel="noreferrer noopener">{x.pages[0].title || 'this page'}</a>.</li>)}</ul></>}
+        <ul className={r.blind}>{list.map((x) => <li key={x.host}><strong>{x.host}</strong><br />{KIND[x.kind].name}. {x.answers - x.withYou} of the {count(x.answers, 'answer')} that used it left you out{x.withRival ? `. ${x.withRival} named a rival` : ''}. Start with <a href={x.pages[0].url} target="_blank" rel="noreferrer noopener">{x.pages[0].title || 'this page'}</a>.</li>)}</ul></>}
     </>
   )
 }

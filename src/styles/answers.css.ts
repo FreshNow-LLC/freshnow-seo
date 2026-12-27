@@ -112,3 +112,6 @@ globalStyle(`${preview} th, ${preview} td`, { border: `1px solid ${t.color.line}
 /* Trend */
 export const chart = style({ width: '100%', height: 'auto', display: 'block', touchAction: 'pan-y', overflow: 'visible' })
 export const tip = style({ background: t.color.paper, border: `1px solid ${t.color.line}`, borderRadius: 6, padding: `${t.space.xs} ${t.space.s}`, fontSize: t.size.s, display: 'flex', flexWrap: 'wrap', gap: `0 ${t.space.m}`, minHeight: '2.4rem', alignItems: 'center', marginBottom: t.space.s })
+
+export const ways = style({ display: 'grid', gap: `${t.space.s} ${t.space.l}`, margin: 0, '@media': { [wide]: { gridTemplateColumns: '1fr 1fr' } } })
+globalStyle(`${ways} dd`, { margin: '0 0 0 1.35rem', fontSize: t.size.s, color: t.color.soft })

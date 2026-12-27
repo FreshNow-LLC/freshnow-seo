@@ -43,7 +43,7 @@ export interface Cell { answer: Answer; named: string[]; /** Your place among th
 export interface Row { prompt: string; /** The question itself contains your name. */ asksForYou: boolean; cells: Partial<Record<EngineId, Cell>>; owner: 'you' | 'rival' | 'open' | 'unknown'; rival: string | null; named: number; answered: number }
 export interface Standing { brand: Brand; answers: number; share: number; voice: number; rank: number | null; byEngine: Partial<Record<EngineId, { named: number; of: number }>> }
 export type SiteKind = 'you' | 'rival' | 'reviews' | 'community' | 'reference' | 'other'
-export interface SourceSite { host: string; kind: SiteKind; answers: number; engines: EngineId[]; pages: { url: string; title: string; answers: number }[]; prompts: string[]; /** Answers that used this site and named you. */ withYou: number }
+export interface SourceSite { host: string; kind: SiteKind; answers: number; engines: EngineId[]; pages: { url: string; title: string; answers: number }[]; prompts: string[]; /** Answers that used this site and named you. */ withYou: number; /** Answers that used it and named a rival. */ withRival: number }
 export interface SearchRow { prompt: string; places: Partial<Record<EngineId, { you: number | null; page: string | null; first: string | null; problem?: string }>> }
 
 export interface Measured {
@@ -58,9 +58,13 @@ export interface Measured {
   citing: { answers: number; you: number }
   search: SearchRow[]
   problems: { engine: EngineId; problem: string; count: number }[]
+  /** The same answers as `open`, split four ways. */
+  outcome: { both: number; namedOnly: number; citedOnly: number; neither: number }
+  /** Questions people also ask on Google that aren't on your list, most common first. */
+  asks: string[]
 }
 
-const REVIEWS = /(^|\.)(g2|capterra|trustpilot|getapp|softwareadvice|gartner|producthunt|trustradius|sourceforge|alternativeto|yelp|tripadvisor|clutch|bbb|angi|consumerreports)\.(com|co|net|org)$/
+const REVIEWS = /(^|\.)(g2|capterra|trustpilot|getapp|softwareadvice|gartner|producthunt|trustradius|sourceforge|alternativeto|yelp|tripadvisor|clutch|bbb|angi|consumerreports|thumbtack|houzz|homeadvisor|yellowpages|foursquare|goodfirms|softwarefinder|getapp|crozdesk|peerspot|slashdot|saasworthy|financesonline|crunchbase|nextdoor|healthgrades|zocdoc|avvo|opentable|appsource|chromewebstore)\.(com|co|net|org)$|^(maps\.google\.\w+|appsource\.microsoft\.com|marketplace\.[\w.]+|apps\.apple\.com|play\.google\.com)$/
 const COMMUNITY = /(^|\.)(reddit|quora|youtube|linkedin|facebook|x|twitter|stackoverflow|stackexchange|medium|substack|tiktok|instagram|github|spiceworks|discord)\.com$/
 const REFERENCE = /(^|\.)(wikipedia\.org|wikidata\.org|britannica\.com)$|\.(gov|edu)$/
 
@@ -125,9 +129,9 @@ export function measure(run: Run, p: Project): Measured {
       const host = hostOf(s)
       if (host === 'unknown') continue
       const kind: SiteKind = under(host, p.domain) ? 'you' : p.rivals.some((x) => under(host, x.domain)) ? 'rival' : REVIEWS.test(host) ? 'reviews' : COMMUNITY.test(host) ? 'community' : REFERENCE.test(host) ? 'reference' : 'other'
-      const x: SourceSite & { map: Map<string, { url: string; title: string; answers: number }> } = sites.get(host) ?? { host, kind, answers: 0, engines: [], pages: [], prompts: [], withYou: 0, map: new Map() }
+      const x: SourceSite & { map: Map<string, { url: string; title: string; answers: number }> } = sites.get(host) ?? { host, kind, answers: 0, engines: [], pages: [], prompts: [], withYou: 0, withRival: 0, map: new Map() }
       sites.set(host, x)
-      if (!hosts.has(host)) { hosts.add(host); x.answers++; if (c.rank) x.withYou++; if (!x.engines.includes(c.answer.engine)) x.engines.push(c.answer.engine); if (!x.prompts.includes(r.prompt)) x.prompts.push(r.prompt) }
+      if (!hosts.has(host)) { hosts.add(host); x.answers++; if (c.rank) x.withYou++; if (c.named.some((n) => n !== 'you')) x.withRival++; if (!x.engines.includes(c.answer.engine)) x.engines.push(c.answer.engine); if (!x.prompts.includes(r.prompt)) x.prompts.push(r.prompt) }
       const page = x.map.get(s.url) ?? { url: s.url, title: s.title, answers: 0 }
       page.answers++; x.map.set(s.url, page)
     }
@@ -145,7 +149,17 @@ export function measure(run: Run, p: Project): Measured {
   const problems = new Map<string, Measured['problems'][number]>()
   for (const a of run.answers) if (a.status === 'error') { const k = a.engine + a.problem; const x = problems.get(k) ?? { engine: a.engine, problem: a.problem ?? 'No answer.', count: 0 }; x.count++; problems.set(k, x) }
 
+  const tally = (named: boolean, cited: boolean) => fair.filter((c) => !!c.rank === named && c.cited === cited).length
+  const asked = new Map<string, { text: string; n: number }>()
+  for (const a of run.answers) if (p.prompts.includes(a.prompt)) for (const text of a.asks ?? []) {
+    if (p.prompts.some((q) => same(q, text)) || p.ignored.some((q) => same(q, text))) continue
+    const k = text.toLowerCase(), x = asked.get(k) ?? { text, n: 0 }
+    x.n++; asked.set(k, x)
+  }
+
   return {
+    outcome: { both: tally(true, true), namedOnly: tally(true, false), citedOnly: tally(false, true), neither: tally(false, false) },
+    asks: [...asked.values()].sort((a, b) => b.n - a.n).slice(0, 20).map((x) => x.text),
     at: run.at, rows, standings, suggested, search, citing, problems: [...problems.values()],
     open: { answers: fair.length, named: fair.filter((c) => c.rank).length, cited: fair.filter((c) => c.cited).length },
     sites: [...sites.values()].map(({ map, ...s }) => ({ ...s, pages: [...map.values()].sort((a, b) => b.answers - a.answers) })).sort((a, b) => b.answers - a.answers || a.host.localeCompare(b.host)),

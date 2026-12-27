@@ -21,6 +21,9 @@ export interface Project {
   engines: EngineId[]
   /** Two letters, like us. */
   country: string
+  /** Where customers are, for local questions. Blank for a business that sells anywhere. */
+  city?: string
+  region?: string
   publish: GitHubTarget | WordPressTarget | null
 }
 
@@ -37,11 +40,13 @@ export interface Answer {
   sources: Source[]
   hits: Hit[]
   problem?: string
+  /** Questions Google shows under "People also ask". */
+  asks?: string[]
   /** Typed in by the person, not collected by the tool. */
   pasted?: boolean
 }
 
-export interface Run { id: string; at: string; domain: string; answers: Answer[]; /** Stopped before the end, so it stays out of the trend. */ partial?: boolean }
+export interface Run { id: string; at: string; domain: string; answers: Answer[]; /** Where it asked from. Scans from different places can't be compared. */ place?: string; /** Stopped before the end, so it stays out of the trend. */ partial?: boolean }
 
 export interface Draft {
   id: string

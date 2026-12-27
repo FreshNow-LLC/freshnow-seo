@@ -2,8 +2,9 @@ import { lookup as dnsLookup } from 'node:dns'
 import { BlockList, isIP } from 'node:net'
 import { Agent, fetch as undiciFetch } from 'undici'
 import { CheckError } from './types.ts'
+import { VERSION } from './version.ts'
 
-export const USER_AGENT = 'freshnow-seo/0.2 (+https://github.com/FreshNow-LLC/freshnow-seo)'
+export const USER_AGENT = `freshnow-seo/${VERSION} (+https://github.com/FreshNow-LLC/freshnow-seo)`
 const MAX_BYTES = 5_000_000
 const TIMEOUT = 15_000
 

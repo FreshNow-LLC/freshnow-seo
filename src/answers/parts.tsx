@@ -18,7 +18,7 @@ export function colors(m: Measured): (b: Pick<Brand, 'name' | 'you'>) => string 
 
 export const KIND: Record<SiteKind, { name: string; color: string }> = {
   you: { name: 'Your site', color: s.paint.you }, rival: { name: 'Rivals', color: s.paint.first }, reviews: { name: 'Review and listing sites', color: s.paint.second },
-  community: { name: 'Forums and social', color: '#8fb4d9' }, reference: { name: 'Reference and official', color: '#a9b4af' }, other: { name: 'Other sites', color: s.paint.rest },
+  community: { name: 'Forums and social', color: '#8fb4d9' }, reference: { name: 'Reference and official', color: '#a9b4af' }, other: { name: 'Blogs, news and other sites', color: s.paint.rest },
 }
 
 export const Key = ({ color, children }: { color: string; children: React.ReactNode }) => <span className={s.key}><span className={s.swatch} style={{ background: color }} aria-hidden />{children}</span>

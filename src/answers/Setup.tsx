@@ -61,7 +61,12 @@ export function Setup({ project, tool, onTool, onSaved, onClose }: { project: Pr
         <fieldset className={s.group} style={{ border: 0, borderTop: '2px solid', margin: 0, paddingInline: 0 }}>
           <legend className={r.h3} style={{ padding: 0, float: 'left', width: '100%' }}>Where to look</legend>
           <div className={s.ticks}>{ENGINES.map((x) => <label key={x.id} className={s.tick}><input type="checkbox" checked={p.engines.includes(x.id)} onChange={(e) => set({ engines: e.target.checked ? [...p.engines, x.id] : p.engines.filter((i: EngineId) => i !== x.id) })} />{x.name}{!tool.keys[x.key] && <span className={s.faint}>(no key)</span>}</label>)}</div>
-          <label className={s.field} style={{ maxWidth: '12rem' }}><span className={s.label}>Country, two letters</span><input className={s.box} value={p.country} maxLength={2} onChange={(e) => set({ country: e.target.value })} /></label>
+          <div className={s.pair}>
+            <label className={s.field}><span className={s.label}>Town or city</span><input className={s.box} value={p.city ?? ''} onChange={(e) => set({ city: e.target.value })} /></label>
+            <label className={s.field}><span className={s.label}>State or region</span><input className={s.box} value={p.region ?? ''} onChange={(e) => set({ region: e.target.value })} placeholder="Massachusetts" /></label>
+            <label className={s.field}><span className={s.label}>Country, two letters</span><input className={s.box} value={p.country} maxLength={2} onChange={(e) => set({ country: e.target.value })} /></label>
+          </div>
+          <p className={s.faint}>Fill in the town if your customers are local, and it asks as someone there would. Leave it blank if you sell everywhere. Gemini and Copilot have no setting for this, so it is added to the question. DuckDuckGo, Yahoo and Yandex can't use a town. Changing it starts a new line in Over time.</p>
           <p className={s.faint}>{asks.length ? `Each scan sends ${asks.map((x) => `${count(x.n, 'request')} to ${x.name}`).join(', ')}. AI Overviews sometimes need one more each.` : 'Connect at least one service below, or add answers by hand for free.'}</p>
         </fieldset>
 

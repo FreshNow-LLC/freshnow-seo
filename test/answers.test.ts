@@ -38,7 +38,7 @@ test('reads each service\'s answer and its sources', async () => {
     return { output: [{ type: 'search_results', results: [{ id: 1, url: 'https://cited.example/b', title: 'B' }, { id: 2, url: 'https://read.example/a', title: 'A' }] }, { type: 'message', content: [{ type: 'output_text', text: 'Try Maple.[1]', annotations: [] }] }] }
   })
   for (const [engine, key] of [['chatgpt', 'openai'], ['claude', 'anthropic'], ['gemini', 'gemini'], ['perplexity', 'perplexity']] as const) {
-    const [a] = await runJob({ prompt: 'q', engines: [engine], key }, keys, 'us', f.http)
+    const [a] = await runJob({ prompt: 'q', engines: [engine], key }, keys, { country: 'us' }, f.http)
     assert.match(a.text, /^Try Maple\./, engine)
     assert.deepEqual(a.sources.filter((s) => s.cited).map((s) => s.url), ['https://cited.example/b'], engine)
   }
@@ -54,20 +54,20 @@ test('Google results and the AI Overview come from one request, plus one when Go
   const jobs = plan(['q'], ['google', 'ai-overview', 'bing'], { serpapi: 'k' })
   assert.equal(jobs.length, 2)
   const both = jobs.find((j) => j.engines.length === 2)!
-  assert.deepEqual((await runJob(both, { serpapi: 'k' }, 'us', f.http)).map((a) => a.status).sort(), ['none', 'ok'])
+  assert.deepEqual((await runJob(both, { serpapi: 'k' }, { country: 'us' }, f.http)).map((a) => a.status).sort(), ['none', 'ok'])
   later = true
-  const got = await runJob(both, { serpapi: 'k' }, 'us', f.http)
+  const got = await runJob(both, { serpapi: 'k' }, { country: 'us' }, f.http)
   assert.equal(got.find((a) => a.engine === 'ai-overview')!.text, 'Maple Bikes is popular.')
   assert.equal(f.calls.length, 3)
 })
 
 test('a failed request never shows the key', async () => {
   for (const status of [401, 429, 500]) {
-    const [a] = await runJob({ prompt: 'q', engines: ['bing'], key: 'serpapi' }, { serpapi: 'SECRET' }, 'us', fake(() => Response.json({ error: 'bad' }, { status })).http)
+    const [a] = await runJob({ prompt: 'q', engines: ['bing'], key: 'serpapi' }, { serpapi: 'SECRET' }, { country: 'us' }, fake(() => Response.json({ error: 'bad' }, { status })).http)
     assert.equal(a.status, 'error')
     assert.doesNotMatch(JSON.stringify(a), /SECRET/)
   }
-  const [b] = await runJob({ prompt: 'q', engines: ['bing'], key: 'serpapi' }, { serpapi: 'SECRET' }, 'us', async () => { throw new Error('https://x?api_key=SECRET') })
+  const [b] = await runJob({ prompt: 'q', engines: ['bing'], key: 'serpapi' }, { serpapi: 'SECRET' }, { country: 'us' }, async () => { throw new Error('https://x?api_key=SECRET') })
   assert.doesNotMatch(JSON.stringify(b), /SECRET/)
 })
 
@@ -116,6 +116,33 @@ test('sorts sources, and finds the site behind Gemini\'s redirects', () => {
 test('search places are read for your site only', () => {
   const m = measure(run(ans({ engine: 'bing', hits: [{ position: 1, url: 'https://notmaple.example/', title: '' }, { position: 2, url: 'https://www.maple.example/p', title: '' }] })), project())
   assert.deepEqual(m.search[0].places.bing, { you: 2, page: 'https://www.maple.example/p', first: 'notmaple.example' })
+})
+
+test('a town reaches every service that can use one', async () => {
+  const f = fake((c) => (c.url.includes('serpapi') ? { organic_results: [], related_questions: [{ question: 'Is it dear?' }, { title: 'x' }] } : { output: [] }))
+  const keys = { openai: 'k', anthropic: 'k', gemini: 'k', perplexity: 'k', serpapi: 'k' }, place = { country: 'us', city: 'Holden', region: 'Massachusetts' }
+  for (const j of plan(['q'], ['chatgpt', 'claude', 'perplexity', 'gemini', 'ai-mode', 'copilot', 'google', 'bing', 'yahoo'], keys)) await runJob(j, keys, place, f.http)
+  const sent = f.calls.map((c) => ({ host: new URL(c.url).hostname, p: Object.fromEntries(new URL(c.url).searchParams), body: c.body }))
+  for (const h of ['api.openai.com', 'api.anthropic.com', 'api.perplexity.ai']) { const l = sent.find((s) => s.host === h)!.body.tools[0].user_location; assert.deepEqual([l.country, l.city, l.region], ['US', 'Holden', 'Massachusetts'], h) }
+  assert.match(sent.find((s) => s.host.startsWith('generativelanguage'))!.body.input, /I'm in Holden, Massachusetts, United States/)
+  const serp = (e: string) => sent.find((s) => s.p.engine === e)!.p
+  for (const e of ['google', 'google_ai_mode', 'bing']) assert.equal(serp(e).location, 'Holden, Massachusetts, United States', e)
+  assert.equal(serp('bing').cc, undefined)
+  assert.match(serp('bing_copilot').q, /Holden/)
+  assert.equal(serp('yahoo').location, undefined)
+  const [g] = await runJob({ prompt: 'q', engines: ['google'], key: 'serpapi' }, keys, { country: 'us' }, f.http)
+  assert.deepEqual(g.asks, ['Is it dear?'])
+  assert.equal(new URL(f.calls.at(-1)!.url).searchParams.has('location'), false)
+})
+
+test('splits answers into named, linked, both and neither, and offers new questions', () => {
+  const mine = [src('https://maple.example/')], p = project({ prompts: ['a', 'b', 'c', 'd'], ignored: ['hidden one?'] })
+  const m = measure(run(ans({ prompt: 'a', text: 'Maple Bikes', sources: mine }), ans({ prompt: 'b', text: 'Maple Bikes' }), ans({ prompt: 'c', text: 'Harbor', sources: [...mine, src('https://www.yelp.com/x')] }), ans({ prompt: 'd', text: 'It depends' }),
+    ans({ prompt: 'a', engine: 'google', asks: ['New one?', 'A?', 'Hidden one?'] }), ans({ prompt: 'b', engine: 'google', asks: ['Other?', 'new one?'] })), p)
+  assert.deepEqual(m.outcome, { both: 1, namedOnly: 1, citedOnly: 1, neither: 1 })
+  assert.deepEqual(m.asks, ['New one?', 'Other?'])
+  const yelp = m.sites.find((s) => s.host === 'yelp.com')!
+  assert.deepEqual([yelp.kind, yelp.withYou, yelp.withRival], ['reviews', 0, 1])
 })
 
 const draft = (x: Partial<Draft> = {}): Draft => ({ id: 'd', prompt: 'q', title: 'Bike repair prices', description: 'What repairs cost.', slug: 'bike-repair-prices', body: 'A tune-up is $80.', at: '', known: 'Tune-ups cost $80.', ...x })
