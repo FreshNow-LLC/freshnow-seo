@@ -8,6 +8,8 @@ const HIDDEN = new Set(['script', 'style', 'noscript', 'template', 'svg'])
 const MAX_DEPTH = 2000
 class TooDeep extends Error {}
 
+export const NO_QUOTE = /\bnosnippet\b|\bmax-snippet\s*:\s*0\b/i
+
 /** Reads a page in one pass, without building a tree, so a huge or deeply nested page can't stall the check. */
 export function parsePage(html: string, url: string) {
   const meta = new Map<string, string>()
@@ -83,6 +85,7 @@ export function parsePage(html: string, url: string) {
     description: meta.get('description') ?? '',
     canonical: canonicalHref === null ? null : abs(canonicalHref),
     noindex: /\b(noindex|none)\b/i.test(`${meta.get('robots') ?? ''},${meta.get('googlebot') ?? ''}`),
+    nosnippet: NO_QUOTE.test(`${meta.get('robots') ?? ''},${meta.get('googlebot') ?? ''}`),
     viewport: !!meta.get('viewport'),
     ogImage: !!meta.get('og:image'),
     schemaTypes: [...schemaTypes],

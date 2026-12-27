@@ -1,5 +1,6 @@
 import { randomBytes } from 'node:crypto'
-import { parsePage } from './parse.ts'
+import { NO_QUOTE, parsePage } from './parse.ts'
+import { pageFacts, type PageFacts } from './checks/page-facts.ts'
 import { createGet, explain, type Get, type Reply } from './net.ts'
 import { BOTS, isAllowed, parseRobots } from './robots.ts'
 import { CheckError, type Page, type Probe, type Progress, type SiteData } from './types.ts'
@@ -79,6 +80,7 @@ export async function crawl(input: string, opts: Options = {}): Promise<SiteData
   const key = (u: string) => { try { const x = new URL(u); x.hash = ''; return x.href } catch { return u } }
   const inMap = new Set(sitemap.urls.map(key))
   const pages = new Map<string, Page>()
+  const facts = new Map<string, PageFacts>()
   const skippedByRobots = new Set<string>()
   const depth = new Map<string, number>([[key(`${origin}/`), 0]])
   const queue: string[] = [key(`${origin}/`)]
@@ -104,9 +106,10 @@ export async function crawl(input: string, opts: Options = {}): Promise<SiteData
     const p = isHtml ? parsePage(r!.body, url) : parsePage('', url)
     const page: Page = {
       ...p, url, path: u.pathname + u.search, status: r?.status ?? 0, redirectTo: r?.location ?? null, ms: r?.ms ?? 0, bytes: r?.bytes ?? 0,
-      noindex: p.noindex || /\b(noindex|none)\b/i.test(r?.robotsTag ?? ''), inSitemap: inMap.has(url), depth: null,
+      noindex: p.noindex || /\b(noindex|none)\b/i.test(r?.robotsTag ?? ''), nosnippet: p.nosnippet || NO_QUOTE.test(r?.robotsTag ?? ''), inSitemap: inMap.has(url), depth: null,
     }
     pages.set(url, page)
+    if (isHtml) facts.set(url, pageFacts(r!.body, url))
     const d = depth.get(url)
     for (const l of page.links) enqueue(l, d === undefined ? null : d + 1)
     if (page.redirectTo) enqueue(page.redirectTo, d ?? null)
@@ -160,14 +163,19 @@ export async function crawl(input: string, opts: Options = {}): Promise<SiteData
     const r = await probe(origin + flipped)
     if (r) slash = { ...r, path: flipped }
   }
-  const llms = await tryGet(`${origin}/llms.txt`)
+  const text = async (path: string) => {
+    if (!isAllowed(robots, 'freshnow-seo', path)) return null
+    const r = await tryGet(origin + path)
+    return r && { status: r.status, type: r.type, isHtml: looksHtml(r), text: r.status === 200 && !looksHtml(r) ? r.body.slice(0, 500_000) : null }
+  }
+  const llmsFiles = { main: await text('/llms.txt'), full: await text('/llms-full.txt') }
   signal?.throwIfAborted()
 
   return {
     requested: input.trim(), origin, startedAt: new Date().toISOString(),
     pages: [...pages.values()].sort((a, b) => a.path.localeCompare(b.path)),
     robots: { status: rb?.status ?? 0, text: robotsText, isHtml: robotsHtml },
-    sitemap, llms: !!llms && llms.status === 200 && !looksHtml(llms),
+    sitemap, llms: !!llmsFiles.main?.text, llmsFiles, facts: [...facts.values()].sort((a, b) => a.path.localeCompare(b.path)),
     probes: { missing, otherHost: other ? { ...other, host: alt } : null, http, slash },
     bots, skippedByRobots: [...skippedByRobots], hitPageLimit: queue.length > 0,
   }

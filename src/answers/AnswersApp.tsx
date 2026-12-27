@@ -10,7 +10,7 @@ import { count, day, nameOf } from './parts.tsx'
 import { Race } from './Race.tsx'
 import { Setup } from './Setup.tsx'
 import { asProblem, send, useAnswers } from './useAnswers.ts'
-import { Engines, Named, Search, Sources, Trend } from './Views.tsx'
+import { Engines, Named, Outcome, Search, Sources, Trend } from './Views.tsx'
 import { Write } from './Write.tsx'
 
 export function AnswersApp({ top }: { top: React.ReactNode }) {
@@ -57,6 +57,9 @@ export function AnswersApp({ top }: { top: React.ReactNode }) {
             {run?.partial && <p className={r.note} style={{ marginTop: '1.25rem' }}>This scan was stopped early, so it isn't used in Over time.</p>}
             <Tabs.Content value="named" className={r.panel}>
               <Named m={m} project={project} onOpen={(prompt, id) => setOpen({ prompt, id })} />
+              <Outcome m={m} />
+              {m.asks.length > 0 && <section style={{ marginTop: '2rem' }}><h2 className={r.h2}>Questions people also ask</h2><p className={r.lead}>From Google's results for your questions. Add the ones your customers would ask, and the next scan includes them.</p>
+                {m.asks.slice(0, 8).map((q) => <div key={q} className={a.row} style={{ padding: '0.4rem 0' }}><span style={{ flex: '1 1 16rem' }}>{q}</span>{!example && <><button type="button" className={r.button} disabled={project.prompts.length >= 50} onClick={() => void change({ ...project, prompts: [...project.prompts, q] })}>Add</button><button type="button" className={r.button} onClick={() => void change({ ...project, ignored: [...project.ignored, q] })}>Hide</button></>}</div>)}</section>}
               {!example && m.suggested.length > 0 && <section style={{ marginTop: '2rem' }}><h2 className={r.h2}>Is this a rival?</h2><p className={r.lead}>These names keep coming up. Track the real ones, and hide the rest.</p>
                 {m.suggested.slice(0, 6).map((q) => <div key={q.name} className={a.row} style={{ padding: '0.4rem 0' }}><span style={{ minWidth: '14rem' }}><strong>{q.name}</strong> in {count(q.answers, 'answer')}</span><button type="button" className={r.button} onClick={() => void change({ ...project, rivals: [...project.rivals, { name: q.name }] })}>Track</button><button type="button" className={r.button} onClick={() => void change({ ...project, ignored: [...project.ignored, q.name] })}>Hide</button></div>)}</section>}
             </Tabs.Content>

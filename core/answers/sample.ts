@@ -2,7 +2,7 @@ import type { Answer, EngineId, Hit, Past, Project, ProjectState, Run, Source } 
 
 // An invented shop with invented rivals, so people can see the report before they add a key. Always shown as an example.
 const project: Project = {
-  domain: 'maplestreetbikes.example', brand: 'Maple Street Bikes', aliases: [], country: 'us', ignored: [],
+  domain: 'maplestreetbikes.example', brand: 'Maple Street Bikes', aliases: [], country: 'us', city: 'Mapleton', region: 'Ohio', ignored: [],
   rivals: [{ name: 'Harbor Cycle Co', domain: 'harborcycle.example' }, { name: 'Pedal Barn', domain: 'pedalbarn.example' }, { name: 'Northside Bikes', domain: 'northsidebikes.example' }],
   prompts: ['Where can I get a bike fixed the same day in Mapleton?', 'Best shop for a first road bike under $900', 'Who fits bikes for kids near Mapleton?', 'Which bike shops service e-bikes they did not sell?', 'How much should a bike tune-up cost?', 'Is Maple Street Bikes any good?'],
   engines: ['chatgpt', 'perplexity', 'gemini', 'ai-overview', 'ai-mode', 'claude', 'copilot', 'google', 'bing', 'duckduckgo', 'yahoo'], publish: null,
@@ -23,6 +23,8 @@ const SAID = [
 const SEARCH: EngineId[] = ['google', 'bing', 'duckduckgo', 'yahoo']
 const PLACE = [[4, 3, 3, 4], [0, 9, 9, 0], [8, 6, 7, 6], [0, 0, 0, 0], [0, 10, 0, 0], [1, 1, 1, 1]]
 
+const ASKED = [['How long does it take to fix a bike?', 'Can bike shops fix a flat while you wait?'], ['Is $900 enough for a good road bike?'], ['What size bike does a 7 year old need?'], ['Can any bike shop work on an electric bike?'], ['Is a yearly bike tune-up worth it?', 'How long does it take to fix a bike?'], []]
+
 function run(): Run {
   const at = '2026-12-21T14:00:00.000Z', answers: Answer[] = []
   project.prompts.forEach((prompt, q) => {
@@ -36,7 +38,7 @@ function run(): Run {
       const you = PLACE[q][i]
       const pool = [PAGES.h, PAGES.y, PAGES.c, PAGES.p, PAGES.r, PAGES.g]
       const hits: Hit[] = Array.from({ length: 10 }, (_, n) => ({ position: n + 1, ...(n + 1 === you ? PAGES.m : pool[(n + q) % pool.length]) }))
-      answers.push({ prompt, engine, at, status: 'ok', text: '', sources: [], hits })
+      answers.push({ prompt, engine, at, status: 'ok', text: '', sources: [], hits, ...(engine === 'google' && { asks: ASKED[q] }) })
     })
   })
   return { id: 'example', at, domain: project.domain, answers }

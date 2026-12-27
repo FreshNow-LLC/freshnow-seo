@@ -45,6 +45,8 @@ export async function setKey(id: unknown, value: unknown) {
 
 const words = (v: unknown, max: number, len: number) => [...new Set((Array.isArray(v) ? v : []).map((x) => String(x).replace(/\s+/g, ' ').trim().slice(0, len)).filter(Boolean))].slice(0, max)
 
+const spot = (v: unknown) => String(v ?? '').replace(/[^\p{L}\p{N} .'’-]/gu, ' ').replace(/\s+/g, ' ').trim().slice(0, 60)
+
 export function cleanProject(x: any): Project {
   const u = toUrl(String(x?.domain ?? ''))
   const domain = u.hostname.replace(/^www\./, '') + (u.port ? `_${u.port}` : '')
@@ -57,6 +59,7 @@ export function cleanProject(x: any): Project {
     domain, brand, publish, aliases: words(x.aliases, 10, 80), ignored: words(x.ignored, 200, 80), prompts: words(x.prompts, 50, 300),
     rivals: (Array.isArray(x.rivals) ? x.rivals : []).map((r: any) => ({ name: String(r?.name ?? '').trim().slice(0, 80), domain: String(r?.domain ?? '').trim().toLowerCase().replace(/^https?:\/\//, '').replace(/^www\.|\/.*$/g, '') || undefined })).filter((r: { name: string }) => r.name.length > 1).slice(0, 20),
     engines: ENGINES.map((e) => e.id).filter((e) => (x.engines ?? []).includes(e)), country: /^[a-z]{2}$/i.test(x.country) ? x.country.toLowerCase() : 'us',
+    ...(spot(x.city) && { city: spot(x.city) }), ...(spot(x.region) && { region: spot(x.region) }),
   }
 }
 

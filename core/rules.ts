@@ -1,4 +1,9 @@
+import { auditAnswers, judgeAnswers } from './checks/aeo-answerability.ts'
+import { auditLlms, judgeLlms } from './checks/llms-txt.ts'
+import { auditLocal, judgeLocal } from './checks/local-entity.ts'
+import { isLocal } from './checks/page-facts.ts'
 import type { Finding, Page, Report, Severity, SiteData, Stage } from './types.ts'
+import { VERSION } from './version.ts'
 
 export const STAGES: { id: Stage; name: string; question: string }[] = [
   { id: 'reach', name: 'Reach', question: 'Can search engines get to your pages?' },
@@ -12,7 +17,23 @@ export const UTILITY = /^\/(legal|privacy|terms|cookies?|login|log-in|signin|sig
 
 const trim = (u: string | null) => (u ?? '').replace(/\/$/, '')
 
-export function judge(site: SiteData): Finding[] {
+type Audits = Pick<Report, 'llmsTxt' | 'localEntity' | 'answers'>
+
+/** Pages a search engine may list, and that are meant to bring people in. */
+const isMain = (p: Page) => p.status === 200 && !p.noindex && (!p.canonical || trim(p.canonical) === trim(p.url)) && !UTILITY.test(p.path)
+
+export function audit(site: SiteData): Audits {
+  const home = site.pages.find((p) => p.path === '/')
+  // Copies that point to another page would repeat its details.
+  const listed = new Set(site.pages.filter((p) => p.status === 200 && (!p.canonical || trim(p.canonical) === trim(p.url))).map((p) => p.url))
+  const facts = site.facts.filter((f) => listed.has(f.url))
+  const localEntity = auditLocal({ origin: site.origin, facts, homeTitle: home?.title ?? '', homeDescription: home?.description ?? '' })
+  const name = localEntity.napRecords.find((r) => r.source === 'json-ld' && r.name)?.name ?? (facts.find((f) => f.path === '/' && f.siteName)?.siteName || home?.title.split(/\s[|–—-]\s/).at(-1) || new URL(site.origin).host)
+  const phone = localEntity.napRecords.find((r) => r.source === 'html' && r.phone)?.phone
+  return { localEntity, answers: auditAnswers(facts, (path) => UTILITY.test(path)), llmsTxt: auditLlms({ origin: site.origin, file: site.llmsFiles.main, full: site.llmsFiles.full, pages: site.pages, name, phone, main: isMain }) }
+}
+
+export function judge(site: SiteData, audits: Audits = audit(site)): Finding[] {
   const out: Finding[] = []
   const add = (stage: Stage, severity: Severity, id: string, title: string, why: string, fix: string, pages: string[] = []) =>
     out.push({ stage, severity, id, title, why, fix, pages: [...new Set(pages)].sort() })
@@ -143,14 +164,19 @@ export function judge(site: SiteData): Finding[] {
   if (noH1.length) add('understand', 'medium', 'h1-missing', 'Pages have no main heading', 'The main heading (H1) confirms what the page is about.', 'Give each page one H1 in plain words. It can say more than the title.', noH1)
   const badLd = some(ok, (p) => p.badSchema > 0)
   if (badLd.length) add('understand', 'medium', 'schema-broken', 'Structured data has a typo', 'It isn\'t valid JSON, so search engines throw it away.', 'Paste the page into validator.schema.org and fix the error it shows.', badLd)
-  if (home && !isEmpty.has(home) && !home.schemaTypes.some((t) => /Organization|Business|Store|Restaurant|Person|WebSite|Corporation|Service|Clinic|Dentist|Attorney|Hotel/i.test(t))) add('understand', 'low', 'schema-missing',
+  const local = judgeLocal(audits.localEntity)
+  out.push(...local, ...judgeAnswers(audits.answers), ...judgeLlms(audits.llmsTxt))
+  if (home && !isEmpty.has(home) && !local.some((f) => f.id === 'local-schema-missing') && !isLocal(home.schemaTypes) && !home.schemaTypes.some((t) => /Organization|Business|Person|WebSite|Corporation|Service/i.test(t))) add('understand', 'low', 'schema-missing',
     'Your home page doesn\'t introduce your business to machines', 'Structured data states your name, address and profiles as facts, so they don\'t have to be guessed.',
-    'Add Organization data, or LocalBusiness if customers come to you. Include only facts the page shows. Free guide: schema.org/Organization.', ['/'])
+    'Copy the ready-made block under "Your details" into the head of your home page. Check each fact first.', ['/'])
   const thin = some(readable, (p) => p.words < 120)
   if (thin.length) add('understand', 'low', 'thin', 'Some pages say very little', 'Counting menus and footers, these have under 120 words. That can be fine for a contact page. It is rarely enough to answer a question.',
     'On pages meant to bring people in, answer what a customer would ask: what it is, who it is for, what it costs, what happens next.', thin)
 
   // Choose
+  const mute = some(main, (p) => p.nosnippet)
+  if (mute.length) add('choose', 'high', 'nosnippet', 'Pages tell Google not to quote them', 'A "nosnippet" instruction hides your text in results. It also keeps the page from being used in Google\'s AI Overviews and AI Mode.',
+    'Remove nosnippet or max-snippet:0 from the robots tag or X-Robots-Tag header, unless you chose it on purpose.', mute)
   const noDesc = some(main, (p) => !p.description)
   if (noDesc.length) add('choose', 'medium', 'desc-missing', 'Pages have no description', 'The description is your sales line under the title in results. Without one, Google picks a sentence for you.', 'Write about 150 characters per page: what you offer and why to click.', noDesc)
   const sameDesc = dupes('description')
@@ -167,11 +193,13 @@ export function judge(site: SiteData): Finding[] {
 }
 
 export function makeReport(site: SiteData): Report {
-  const findings = judge(site)
+  const { facts: _facts, llmsFiles: _files, ...rest } = site
+  const audits = audit(site)
+  const findings = judge(site, audits)
   const blocked = findings.some((f) => f.severity === 'critical')
   const serious = findings.filter((f) => f.severity === (blocked ? 'critical' : 'high'))
   return {
-    ...site, tool: 'freshnow-seo 0.1.0', findings,
+    ...rest, ...audits, tool: `freshnow-seo ${VERSION}`, findings,
     pages: site.pages.map(({ links: _links, ...p }) => p),
     stuckAt: STAGES.find((s) => serious.some((f) => f.stage === s.id))?.id ?? null,
     blocked,

@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto'
 import type { IncomingMessage, ServerResponse } from 'node:http'
-import { canWrite, ENGINES, EngineError, plan, runJob, tidy, write, type Http, type Job } from '../core/answers/engines.ts'
+import { canWrite, ENGINES, EngineError, placeName, plan, runJob, tidy, write, type Http, type Job } from '../core/answers/engines.ts'
 import { measure } from '../core/answers/measure.ts'
 import { publish, PublishError } from '../core/answers/publish.ts'
 import { brief, chancesFor, checkDraft, readDraft, slugify } from '../core/answers/write.ts'
@@ -16,13 +16,15 @@ const need = async (domain: unknown): Promise<Project> => {
   if (!p) throw new CheckError('That site isn\'t set up yet', 'Open Set up and save it first.')
   return p
 }
+/** Empty for scans that didn't name a town, which is also what older scans look like. */
+const placeKey = (p: Project) => (placeName(p) ? placeName(p, true) : '')
 const toPast = (r: Run, p: Project): Past => { const m = measure(r, p); return { at: r.at, answers: m.open.answers, named: m.open.named, cited: m.open.cited, brands: m.standings.filter((s) => !s.brand.found).map((s) => ({ name: s.brand.name, you: s.brand.you, share: s.share })) } }
 
 async function load(p: Project): Promise<ProjectState> {
   const runs = await getRuns(p.domain)
   const run = runs.at(-1) ?? null
-  // Only scans that finished and asked at least half of today's questions can be compared.
-  const fair = runs.filter((r) => r !== run && !r.partial && p.prompts.filter((q) => r.answers.some((a) => a.prompt === q)).length * 2 >= p.prompts.length)
+  // Only scans from the same place that finished and asked at least half of today's questions can be compared.
+  const fair = runs.filter((r) => r !== run && !r.partial && (r.place ?? '') === (run?.place ?? '') && p.prompts.filter((q) => r.answers.some((a) => a.prompt === q)).length * 2 >= p.prompts.length)
   return { project: p, run, past: fair.map((r) => toPast(r, p)).filter((x) => x.answers), drafts: await getDrafts(p.domain) }
 }
 const state = async (): Promise<ToolState> => { const keys = await getKeys(); return { domains: await listSites(), keys: Object.fromEntries(Object.keys(keys).map((k) => [k, true])), canWrite: canWrite(keys), folder: home() } }
@@ -44,7 +46,7 @@ async function scan(p: Project, send: (x: ScanProgress) => void, signal: AbortSi
         const job: Job = j.value
         // A key that was refused once will be refused every time, so stop asking.
         const no = refused.get(job.key)
-        const got: Answer[] = no ? job.engines.map((engine) => ({ prompt: job.prompt, engine, at: new Date().toISOString(), status: 'error', text: '', sources: [], hits: [], problem: no })) : await runJob(job, keys, p.country, http, signal)
+        const got: Answer[] = no ? job.engines.map((engine) => ({ prompt: job.prompt, engine, at: new Date().toISOString(), status: 'error', text: '', sources: [], hits: [], problem: no })) : await runJob(job, keys, p, http, signal)
         for (const a of got) {
           if (a.problem && /did not accept/.test(a.problem)) refused.set(job.key, a.problem)
           answers.push(a); send({ type: 'answer', answer: a, done: answers.length, total })
@@ -54,7 +56,7 @@ async function scan(p: Project, send: (x: ScanProgress) => void, signal: AbortSi
     const ends = await Promise.allSettled(Array.from({ length: 4 }, worker))
     const failed = ends.find((e) => e.status === 'rejected')
     if (failed && !signal.aborted) throw (failed as PromiseRejectedResult).reason
-    const run: Run = { id: at.replace(/[:.]/g, '-'), at, domain: p.domain, answers, ...(signal.aborted && { partial: true }) }
+    const run: Run = { id: at.replace(/[:.]/g, '-'), at, domain: p.domain, answers, place: placeKey(p), ...(signal.aborted && { partial: true }) }
     if (answers.some((a) => a.status !== 'error')) await saveRun(run)
     if (!signal.aborted) send({ type: 'done', run })
   } finally { scanning = false }
@@ -69,7 +71,7 @@ const DO: Record<string, (body: any, o: Options) => Promise<unknown>> = {
     const text = String(b.text ?? '').slice(0, 40_000)
     if (!p.prompts.includes(b.prompt) || !ENGINES.some((e) => e.id === b.engine && e.kind === 'ai') || !text.trim()) throw new CheckError('Paste an answer first', 'Copy the whole answer from the assistant, links included.')
     const at = new Date().toISOString()
-    const run = (await getRuns(p.domain)).at(-1) ?? { id: at.replace(/[:.]/g, '-'), at, domain: p.domain, answers: [] }
+    const run = (await getRuns(p.domain)).at(-1) ?? { id: at.replace(/[:.]/g, '-'), at, domain: p.domain, answers: [], place: placeKey(p) }
     const urls = [...text.matchAll(/https?:\/\/[^\s)\]>"']+/g)].map((m) => ({ url: m[0].replace(/[.,;:]+$/, ''), cited: true }))
     run.answers = [...run.answers.filter((a) => a.prompt !== b.prompt || a.engine !== b.engine), { prompt: b.prompt, engine: b.engine, at, status: 'ok', text, sources: tidy(urls), hits: [], pasted: true }]
     await saveRun(run)

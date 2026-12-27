@@ -3,21 +3,15 @@ import { useEffect, useRef, useState } from 'react'
 import { headline, toMarkdown } from '../core/markdown.ts'
 import type { Report, Stage } from '../core/types.ts'
 import { Findings } from './components/Findings.tsx'
+import { AnswersPanel, DetailsPanel } from './components/Audits.tsx'
 import { BlindSpots, PagesTable, Results } from './components/Panels.tsx'
 import { Road, Stops } from './components/Road.tsx'
 import * as r from './styles/report.css.ts'
 import * as s from './styles/scene.css.ts'
 import { AnswersApp } from './answers/AnswersApp.tsx'
 import * as a from './styles/answers.css.ts'
+import { save } from './save.ts'
 import { useCheck, type State } from './useCheck.ts'
-
-function save(name: string, type: string, text: string) {
-  const a = document.createElement('a')
-  a.href = URL.createObjectURL(new Blob([text], { type }))
-  a.download = name
-  a.click()
-  setTimeout(() => URL.revokeObjectURL(a.href), 1000)
-}
 
 function signWords(st: State): { title: string; text: string } {
   if (st.phase === 'checking') return { title: `Checking ${st.url.replace(/^https?:\/\//i, '')}`, text: st.done ? `${st.message}. ${st.done} ${st.done === 1 ? 'page' : 'pages'} so far.` : `${st.message}.` }
@@ -116,6 +110,8 @@ function ReportView({ report, past, stage, clear, tab, setTab }: { report: Repor
           <Tabs.Trigger value="fix" className={r.tab}>What to fix</Tabs.Trigger>
           <Tabs.Trigger value="results" className={r.tab}>In search results</Tabs.Trigger>
           <Tabs.Trigger value="pages" className={r.tab}>Your pages</Tabs.Trigger>
+          <Tabs.Trigger value="details" className={r.tab}>Your details</Tabs.Trigger>
+          <Tabs.Trigger value="answers" className={r.tab}>Your answers</Tabs.Trigger>
           <Tabs.Trigger value="blind" className={r.tab}>What this can't see</Tabs.Trigger>
         </Tabs.List>
         <div className={r.actions}>
@@ -129,6 +125,8 @@ function ReportView({ report, past, stage, clear, tab, setTab }: { report: Repor
       </Tabs.Content>
       <Tabs.Content value="results" className={r.panel}><Results report={report} /></Tabs.Content>
       <Tabs.Content value="pages" className={r.panel}><PagesTable report={report} /></Tabs.Content>
+      <Tabs.Content value="details" className={r.panel}><DetailsPanel report={report} /></Tabs.Content>
+      <Tabs.Content value="answers" className={r.panel}><AnswersPanel report={report} /></Tabs.Content>
       <Tabs.Content value="blind" className={r.panel}><BlindSpots /></Tabs.Content>
     </Tabs.Root>
   )

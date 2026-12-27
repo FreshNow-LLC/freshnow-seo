@@ -34,6 +34,20 @@ Already have it? Run `git pull`, then `npm install` and `npm start`.
 
 It also shows whether robots.txt lets in the search bots for Google, Bing, ChatGPT, Claude, Perplexity and others.
 
+## Your details and your answers
+
+Two more tabs in every site check:
+
+- **Your details** compares the name, address and phone your site gives to visitors and to search engines, and points out
+  where they disagree. It also catches a phone link that dials the wrong number. You get structured data ready to paste,
+  made only from facts already on your site.
+- **Your answers** lists the questions in your headings and whether each one gets a straight answer.
+
+It can also write an `llms.txt` file. That one is optional: Google says it doesn't use it, and most AI crawlers never ask
+for it, so a missing file is never reported as a problem.
+
+From the command line, `--schema business.html` and `--llms llms.txt` save the ready-made files.
+
 ## AI answers and search
 
 ![Cars on a road show how often AI names each shop, above a grid of questions and the AI that answered them](docs/answers.png)
@@ -81,6 +95,11 @@ before `npm start`. Keys can also come from `OPENAI_API_KEY`, `GEMINI_API_KEY`, 
 - ChatGPT, Claude, Gemini and Perplexity are asked through their official services with web search on. The apps can answer
   differently.
 - The same question can get a different answer tomorrow. Trust the direction over several scans.
+- **Named, linked, or both** splits your answers four ways. Named but not linked means AI knows you from other sites. Linked
+  but not named means it uses your page without recommending you.
+- Local business? Add your town in Set up, and it asks as someone there would. Gemini and Copilot have no setting for that,
+  so the town is added to the question. DuckDuckGo, Yahoo and Yandex can't use one.
+- **Questions people also ask** come from Google's results. Add the useful ones to your next scan.
 - Questions that contain your name are left out of your share, because the answer nearly always repeats it.
 
 ## What it can't tell you

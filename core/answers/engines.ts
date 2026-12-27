@@ -87,14 +87,27 @@ const fromParts = (ps: ReturnType<typeof parts>, read: { url?: unknown; title?: 
   sources: tidy([...ps.flatMap((p) => p.notes.map((n) => ({ url: n.url, title: n.title, cited: true }))), ...read.map((r) => ({ url: r.url, title: r.title, cited: false }))]),
 })
 
-async function openai(q: string, key: string, search: boolean, country: string, http: Http, signal?: AbortSignal): Promise<Got> {
-  const d = await call(http, 'OpenAI', 'https://api.openai.com/v1/responses', post({ model: model.openai(), input: q, ...(search && { tools: [{ type: 'web_search', user_location: { type: 'approximate', country: country.toUpperCase() } }], include: ['web_search_call.action.sources'] }) }, { authorization: `Bearer ${key}` }), signal)
+export interface Place { country: string; city?: string; region?: string }
+export function placeName(p: Place, withCountry = false): string {
+  const parts = [p.city, p.region].filter(Boolean)
+  let country = p.country.toUpperCase()
+  try { country = new Intl.DisplayNames(['en'], { type: 'region' }).of(country) ?? country } catch { /* keep the letters */ }
+  return parts.length ? [...parts, ...(withCountry ? [country] : [])].join(', ') : ''
+}
+/** The form OpenAI, Anthropic and Perplexity share. */
+const at = (p: Place) => ({ country: p.country.toUpperCase(), ...(p.city && { city: p.city }), ...(p.region && { region: p.region }) })
+/** For services with no setting for it, the question says where the person is. */
+export const askFrom = (q: string, p: Place) => (placeName(p) ? `${q}\n\n(I'm in ${placeName(p, true)}.)` : q)
+const ANYWHERE: Place = { country: 'us' }
+
+async function openai(q: string, key: string, search: boolean, place: Place, http: Http, signal?: AbortSignal): Promise<Got> {
+  const d = await call(http, 'OpenAI', 'https://api.openai.com/v1/responses', post({ model: model.openai(), input: q, ...(search && { tools: [{ type: 'web_search', user_location: { type: 'approximate', ...at(place) } }], include: ['web_search_call.action.sources'] }) }, { authorization: `Bearer ${key}` }), signal)
   const out: any[] = d.output ?? []
   return fromParts(parts(out.filter((o) => o.type === 'message').map((o) => o.content)), out.filter((o) => o.type === 'web_search_call').flatMap((o) => o.action?.sources ?? []))
 }
 
-async function anthropic(q: string, key: string, search: boolean, country: string, http: Http, signal?: AbortSignal): Promise<Got> {
-  const d = await call(http, 'Anthropic', 'https://api.anthropic.com/v1/messages', post({ model: model.anthropic(), max_tokens: 8000, messages: [{ role: 'user', content: q }], ...(search && { tools: [{ type: 'web_search_20250305', name: 'web_search', max_uses: 4, user_location: { type: 'approximate', country: country.toUpperCase() } }] }) }, { 'x-api-key': key, 'anthropic-version': '2023-06-01' }), signal)
+async function anthropic(q: string, key: string, search: boolean, place: Place, http: Http, signal?: AbortSignal): Promise<Got> {
+  const d = await call(http, 'Anthropic', 'https://api.anthropic.com/v1/messages', post({ model: model.anthropic(), max_tokens: 8000, messages: [{ role: 'user', content: q }], ...(search && { tools: [{ type: 'web_search_20250305', name: 'web_search', max_uses: 4, user_location: { type: 'approximate', ...at(place) } }] }) }, { 'x-api-key': key, 'anthropic-version': '2023-06-01' }), signal)
   const c: any[] = d.content ?? []
   return fromParts(parts(c.filter((b) => b.type === 'text')), c.filter((b) => b.type === 'web_search_tool_result' && Array.isArray(b.content)).flatMap((b) => b.content))
 }
@@ -104,8 +117,8 @@ async function gemini(q: string, key: string, search: boolean, http: Http, signa
   return fromParts(parts((d.steps ?? []).filter((s: any) => s.type === 'model_output')))
 }
 
-async function perplexity(q: string, key: string, search: boolean, http: Http, signal?: AbortSignal): Promise<Got> {
-  const d = await call(http, 'Perplexity', 'https://api.perplexity.ai/v1/agent', post({ model: model.perplexity(), input: q, ...(search && { tools: [{ type: 'web_search' }], instructions: 'Search the web before answering, and mark each source you use like [1].' }) }, { authorization: `Bearer ${key}` }), signal)
+async function perplexity(q: string, key: string, place: Place, http: Http, signal?: AbortSignal): Promise<Got> {
+  const d = await call(http, 'Perplexity', 'https://api.perplexity.ai/v1/agent', post({ model: model.perplexity(), input: q, tools: [{ type: 'web_search', user_location: at(place) }], instructions: 'Search the web before answering, and mark each source you use like [1].' }, { authorization: `Bearer ${key}` }), signal)
   const out: any[] = d.output ?? []
   const got = fromParts(parts(out.filter((o) => o.type === 'message').map((o) => o.content)))
   const used = new Set([...got.text.matchAll(/\[(\d+)\]/g)].map((m) => Number(m[1])))
@@ -124,17 +137,20 @@ export function blocksToText(blocks: any[] = []): string {
 const overview = (o: any): Got => ({ text: o?.reconstructed_markdown || blocksToText(o?.text_blocks), sources: tidy((o?.references ?? []).map((r: any) => ({ url: r.link, title: r.title, cited: true }))) })
 const hits = (d: any): Hit[] => (d.organic_results ?? []).filter((r: any) => typeof r.link === 'string').slice(0, 10).map((r: any, i: number) => ({ position: Number(r.position) || i + 1, url: r.link, title: String(r.title ?? '').slice(0, 200) }))
 
+const asks = (d: any): string[] => (d.related_questions ?? []).map((x: any) => x?.question).filter((x: unknown): x is string => typeof x === 'string' && x.length < 200).slice(0, 8)
+
 function serp(params: Record<string, string>, key: string, http: Http, signal?: AbortSignal) {
   return call(http, 'SerpApi', `https://serpapi.com/search?${new URLSearchParams({ ...params, api_key: key })}`, {}, signal).then((d) => {
     if (d.error && !/hasn't returned any results|no results/i.test(d.error)) throw new EngineError(`SerpApi: ${String(d.error).slice(0, 160)}`)
     return d
   })
 }
-const SERP: Partial<Record<EngineId, (q: string, c: string) => Record<string, string>>> = {
-  google: (q, c) => ({ engine: 'google', q, gl: c, hl: 'en' }),
-  bing: (q, c) => ({ engine: 'bing', q, cc: c }),
-  duckduckgo: (q, c) => ({ engine: 'duckduckgo', q: q.slice(0, 500), kl: c === 'us' ? 'us-en' : c === 'gb' ? 'uk-en' : c === 'au' ? 'au-en' : c === 'ca' ? 'ca-en' : 'wt-wt' }),
-  yahoo: (q, c) => ({ engine: 'yahoo', p: q, vc: c === 'gb' ? 'uk' : c }),
+const where = (p: Place): Record<string, string> => (placeName(p) ? { location: placeName(p, true) } : {})
+const SERP: Partial<Record<EngineId, (q: string, p: Place) => Record<string, string>>> = {
+  google: (q, p) => ({ engine: 'google', q, gl: p.country, hl: 'en', ...where(p) }),
+  bing: (q, p) => ({ engine: 'bing', q, ...(placeName(p) ? where(p) : { cc: p.country }) }),
+  duckduckgo: (q, { country: c }) => ({ engine: 'duckduckgo', q: q.slice(0, 500), kl: c === 'us' ? 'us-en' : c === 'gb' ? 'uk-en' : c === 'au' ? 'au-en' : c === 'ca' ? 'ca-en' : 'wt-wt' }),
+  yahoo: (q, { country: c }) => ({ engine: 'yahoo', p: q, vc: c === 'gb' ? 'uk' : c }),
   yandex: (q) => ({ engine: 'yandex', text: q.slice(0, 400) }),
 }
 
@@ -148,21 +164,21 @@ export function plan(prompts: string[], engines: EngineId[], keys: Keys): Job[] 
   })
 }
 
-export async function runJob(job: Job, keys: Keys, country: string, http: Http = fetch, signal?: AbortSignal): Promise<Answer[]> {
+export async function runJob(job: Job, keys: Keys, place: Place, http: Http = fetch, signal?: AbortSignal): Promise<Answer[]> {
   const base = (id: EngineId, x: Partial<Answer>): Answer => ({ prompt: job.prompt, engine: id, at: new Date().toISOString(), status: 'ok', text: '', sources: [], hits: [], ...x })
   const ai = (id: EngineId, g: Got) => base(id, g.text.trim() ? { ...g, text: g.text.slice(0, 40_000) } : { status: 'none' })
   const key = keys[job.key]!, q = job.prompt, e = job.engines[0]
   try {
-    if (e === 'chatgpt') return [ai(e, await openai(q, key, true, country, http, signal))]
-    if (e === 'claude') return [ai(e, await anthropic(q, key, true, country, http, signal))]
-    if (e === 'gemini') return [ai(e, await gemini(q, key, true, http, signal))]
-    if (e === 'perplexity') return [ai(e, await perplexity(q, key, true, http, signal))]
-    if (e === 'ai-mode') return [ai(e, overview(await serp({ engine: 'google_ai_mode', q, gl: country, hl: 'en' }, key, http, signal)))]
-    if (e === 'copilot') return [ai(e, overview(await serp({ engine: 'bing_copilot', q }, key, http, signal)))]
-    const d = await serp(SERP[e === 'ai-overview' ? 'google' : e]!(q, country), key, http, signal)
+    if (e === 'chatgpt') return [ai(e, await openai(q, key, true, place, http, signal))]
+    if (e === 'claude') return [ai(e, await anthropic(q, key, true, place, http, signal))]
+    if (e === 'gemini') return [ai(e, await gemini(askFrom(q, place), key, true, http, signal))]
+    if (e === 'perplexity') return [ai(e, await perplexity(q, key, place, http, signal))]
+    if (e === 'ai-mode') return [ai(e, overview(await serp({ engine: 'google_ai_mode', q, gl: place.country, hl: 'en', ...where(place) }, key, http, signal)))]
+    if (e === 'copilot') return [ai(e, overview(await serp({ engine: 'bing_copilot', q: askFrom(q, place) }, key, http, signal)))]
+    const d = await serp(SERP[e === 'ai-overview' ? 'google' : e]!(q, place), key, http, signal)
     const out: Answer[] = []
     for (const id of job.engines) {
-      if (id !== 'ai-overview') { out.push(base(id, { hits: hits(d) })); continue }
+      if (id !== 'ai-overview') { out.push(base(id, { hits: hits(d), ...(id === 'google' && { asks: asks(d) }) })); continue }
       try {
         // Google sometimes sends the overview separately. The token lasts about a minute, so use it at once.
         const o = d.ai_overview?.page_token ? (await serp({ engine: 'google_ai_overview', page_token: d.ai_overview.page_token }, key, http, signal)).ai_overview : d.ai_overview
@@ -183,7 +199,7 @@ export const canWrite = (keys: Keys) => WRITERS.some((k) => keys[k])
 export async function write(prompt: string, keys: Keys, http: Http = fetch, signal?: AbortSignal): Promise<string> {
   const k = WRITERS.find((x) => keys[x])
   if (!k) throw new EngineError('Writing needs an Anthropic, OpenAI or Gemini key.')
-  const got = k === 'anthropic' ? await anthropic(prompt, keys[k]!, false, 'us', http, signal) : k === 'openai' ? await openai(prompt, keys[k]!, false, 'us', http, signal) : await gemini(prompt, keys[k]!, false, http, signal)
+  const got = k === 'anthropic' ? await anthropic(prompt, keys[k]!, false, ANYWHERE, http, signal) : k === 'openai' ? await openai(prompt, keys[k]!, false, ANYWHERE, http, signal) : await gemini(prompt, keys[k]!, false, http, signal)
   if (!got.text.trim()) throw new EngineError('The AI sent back an empty answer. Try again.')
   return got.text
 }
