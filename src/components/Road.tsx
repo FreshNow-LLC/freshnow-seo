@@ -5,12 +5,19 @@ import * as s from '../styles/scene.css.ts'
 
 const PAINT = ['#f4f6f5', '#e06a1f', '#7fb2cf', '#f2bd1d', '#b8261b', '#9fd0b7']
 
+/** Drawn in a 64 by 32 box, facing right. */
+export const CarShape = ({ fill }: { fill: string }) => (
+    <>
+      <rect x="1" y="2" width="62" height="28" rx="9" fill={fill} />
+      <path d="M41 6c5 1 7 5 7 10s-2 9-7 10c-2-6-2-14 0-20ZM17 7c-3 2-4 5-4 9s1 7 4 9c1.5-6 1.5-12 0-18Z" fill="#26313a" />
+      <path d="M20 5.5h18M20 26.5h18" stroke="#26313a" strokeWidth="2.5" />
+    </>
+)
+
 function Car({ i, at, back = 0, far, moving, delay }: { i: number; at: number; back?: number; far: boolean; moving?: boolean; delay: number }) {
   return (
     <svg className={`${s.car} ${far ? s.lanes.far : s.lanes.near} ${moving ? s.driving : s.arriving}`} style={{ ...assignInlineVars({ [s.at]: String(at), [s.back]: String(back) }), animationDelay: `${delay}s` }} viewBox="0 0 64 32" aria-hidden>
-      <rect x="1" y="2" width="62" height="28" rx="9" fill={PAINT[i % PAINT.length]} />
-      <path d="M41 6c5 1 7 5 7 10s-2 9-7 10c-2-6-2-14 0-20ZM17 7c-3 2-4 5-4 9s1 7 4 9c1.5-6 1.5-12 0-18Z" fill="#26313a" />
-      <path d="M20 5.5h18M20 26.5h18" stroke="#26313a" strokeWidth="2.5" />
+      <CarShape fill={PAINT[i % PAINT.length]} />
     </svg>
   )
 }

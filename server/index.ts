@@ -5,12 +5,14 @@ import { fileURLToPath } from 'node:url'
 import { crawl } from '../core/crawl.ts'
 import { makeReport } from '../core/rules.ts'
 import { CheckError, type Progress } from '../core/types.ts'
+import { answers } from './answers.ts'
+import type { Http } from '../core/answers/engines.ts'
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url))
 const DIST = join(ROOT, 'dist')
 const TYPES: Record<string, string> = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.png': 'image/png' }
 
-export async function start({ port = 5273, dev = false, allowPrivate = false } = {}) {
+export async function start({ port = 5273, dev = false, allowPrivate = false, http }: { port?: number; dev?: boolean; allowPrivate?: boolean; http?: Http } = {}) {
   const vite = dev ? await (await import('vite')).createServer({ root: ROOT, server: { middlewareMode: true, host: '127.0.0.1' }, appType: 'spa' }) : null
   let actualPort = port
 
@@ -21,6 +23,7 @@ export async function start({ port = 5273, dev = false, allowPrivate = false } =
     try {
       const path = new URL(req.url ?? '/', 'http://localhost').pathname
       if (path === '/api/check') return await check(req, res, allowPrivate)
+      if (path.startsWith('/api/answers/')) return await answers(path, req, res, { http, allowPrivate })
       if (vite) return vite.middlewares(req, res)
       await file(path, res)
     } catch (err) {

@@ -3,7 +3,7 @@ import { BlockList, isIP } from 'node:net'
 import { Agent, fetch as undiciFetch } from 'undici'
 import { CheckError } from './types.ts'
 
-export const USER_AGENT = 'freshnow-seo/0.1 (+https://github.com/FreshNow-LLC/freshnow-seo)'
+export const USER_AGENT = 'freshnow-seo/0.2 (+https://github.com/FreshNow-LLC/freshnow-seo)'
 const MAX_BYTES = 5_000_000
 const TIMEOUT = 15_000
 
