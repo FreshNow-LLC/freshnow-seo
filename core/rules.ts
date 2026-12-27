@@ -184,5 +184,5 @@ export const BLIND_SPOTS: { question: string; answer: string; link?: { label: st
   { question: 'Do Bing and Copilot know you?', answer: 'Bing Webmaster Tools shows searches, links to your site, and when Copilot cites you.', link: { label: 'Open Bing Webmaster Tools', href: 'https://www.bing.com/webmasters' } },
   { question: 'Does anyone link to you?', answer: 'New sites are mostly found through other sites. Start with free listings in your trade, your Google Business Profile, suppliers and local groups. Never buy links.' },
   { question: 'Is anyone searching for what you sell?', answer: 'Type what a customer would type, before they know your name. If the first page is all big brands, try a narrower question you can answer better.' },
-  { question: 'What do AI assistants say about you?', answer: 'Ask ChatGPT, Gemini, Copilot, Claude and Perplexity the question a customer would ask. Write down who they name and what they link to. Answers change, so repeat it monthly.' },
+  { question: 'What do AI assistants say about you?', answer: 'Open "AI answers and search" at the top of the tool, or npm start from the command line. It asks ChatGPT, Gemini, Copilot, Claude and Perplexity what a customer would ask, and shows who they name and what they link to.' },
 ]

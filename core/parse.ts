@@ -90,3 +90,17 @@ export function parsePage(html: string, url: string) {
     words: words ? words.split(' ').length : 0,
   }
 }
+
+/** The words of a page with its headings marked, for reading rather than checking. Menus and footers are left out. */
+export function readText(html: string, max = 6000): string {
+  const SKIP = new Set([...HIDDEN, 'nav', 'footer', 'form', 'button', 'head', 'aside'])
+  const BLOCK = /^(p|div|section|article|li|tr|h[1-6]|br|main|header|table|ul|ol|dt|dd)$/
+  let out = '', skip = 0, depth = 0
+  const parser = new Parser({
+    onopentag(tag) { if (++depth > MAX_DEPTH) throw new TooDeep(); if (SKIP.has(tag)) skip++; else if (!skip && BLOCK.test(tag)) out += /^h[1-6]$/.test(tag) ? '\n## ' : '\n' },
+    ontext(t) { if (!skip && out.length < max * 3) out += t },
+    onclosetag(tag) { depth--; if (SKIP.has(tag) && skip) skip--; else if (!skip && BLOCK.test(tag)) out += '\n' },
+  }, { decodeEntities: true, lowerCaseTags: true })
+  try { parser.end(html) } catch (err) { if (!(err instanceof TooDeep)) throw err }
+  return out.split('\n').map(clean).filter((l) => l && l !== '##').join('\n').slice(0, max)
+}

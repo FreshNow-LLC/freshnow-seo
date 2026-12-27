@@ -7,6 +7,8 @@ import { BlindSpots, PagesTable, Results } from './components/Panels.tsx'
 import { Road, Stops } from './components/Road.tsx'
 import * as r from './styles/report.css.ts'
 import * as s from './styles/scene.css.ts'
+import { AnswersApp } from './answers/AnswersApp.tsx'
+import * as a from './styles/answers.css.ts'
 import { useCheck, type State } from './useCheck.ts'
 
 function save(name: string, type: string, text: string) {
@@ -27,7 +29,28 @@ function signWords(st: State): { title: string; text: string } {
   return { title: 'Find out why nobody is finding your website', text: 'Enter your address. You get a list of what is in the way, in plain words, with the fix for each.' }
 }
 
+const isAnswers = () => location.hash === '#answers'
+
 export function App() {
+  const [answers, setAnswers] = useState(isAnswers)
+  useEffect(() => { const f = () => { setAnswers(isAnswers()); window.scrollTo(0, 0) }; addEventListener('hashchange', f); return () => removeEventListener('hashchange', f) }, [])
+  const top = (
+    <div className={s.top}>
+      <span className={s.name}>FreshNow SEO</span>
+      <nav className={a.modes} aria-label="Tools"><a className={a.mode} href="#site" aria-current={answers ? undefined : 'page'}>Site check</a><a className={a.mode} href="#answers" aria-current={answers ? 'page' : undefined}>AI answers and search</a></nav>
+    </div>
+  )
+  return (
+    <>
+      {/* Both stay loaded, so switching doesn't lose a report or stop a scan. */}
+      <div hidden={answers}><SiteCheck top={top} /></div>
+      <div hidden={!answers}><AnswersApp top={top} /></div>
+      <footer className={r.foot}>Made by <a href="https://freshnow.net">FreshNow</a>. Free and open source, and it runs on your computer. Nobody can promise a ranking, and this tool doesn't.</footer>
+    </>
+  )
+}
+
+function SiteCheck({ top }: { top: React.ReactNode }) {
   const { state, run, cancel } = useCheck()
   const [url, setUrl] = useState('')
   const [stage, setStage] = useState<Stage | null>(null)
@@ -49,7 +72,7 @@ export function App() {
   return (
     <>
       <header className={s.scene}>
-        <div className={s.top}><span className={s.name}>FreshNow SEO</span><span>Free and open source. Runs on your computer.</span></div>
+        {top}
         <div className={s.signWrap}>
           <div className={s.sign}>
             <div className={s.signFace}>
@@ -69,7 +92,6 @@ export function App() {
       <Road phase={state.phase} report={report} />
       <Stops report={report} picked={stage} onPick={(x) => { setStage(x); setTab('fix') }} />
       <main className={r.main}>{state.phase === 'done' ? <ReportView report={state.report} past={state.past} stage={stage} clear={() => setStage(null)} tab={tab} setTab={setTab} /> : <Intro />}</main>
-      <footer className={r.foot}>Made by <a href="https://freshnow.net">FreshNow</a>. Nobody can promise a ranking, and this tool doesn't.</footer>
     </>
   )
 }

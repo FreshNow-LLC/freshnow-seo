@@ -52,6 +52,10 @@ Never invent a fact about the business. Leave a clearly marked gap and ask.
 
 ## Beyond the site
 
+For AI answers, run `npm start` and open http://localhost:5273/#answers. It asks ChatGPT, Perplexity, Gemini, Claude, Copilot
+and Google's AI the owner's questions, shows who gets named and which sources are used, and drafts pages. It needs the
+owner's own keys, or answers pasted in by hand. Never ask for a key in chat; they enter it in Set up.
+
 Read `references/growth.md` for keywords, content, listings, AI-visibility tests and measuring progress.
 
 ## Never

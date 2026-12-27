@@ -1,6 +1,7 @@
 # FreshNow SEO
 
-**Find out why nobody is finding your website.** Free, open source, and it runs on your own computer.
+**Find out why nobody is finding your website, and who AI recommends instead.** Free, open source, and it runs on your
+own computer.
 
 ![A green road sign says search engines are being kept out of the site, above a road where cars wait behind a barrier](docs/screenshot.png)
 
@@ -20,6 +21,8 @@ npm start
 
 Open <http://localhost:5273> and type your web address.
 
+Already have it? Run `git pull`, then `npm install` and `npm start`.
+
 ## What it checks
 
 | Stage | Question | Examples |
@@ -31,6 +34,55 @@ Open <http://localhost:5273> and type your web address.
 
 It also shows whether robots.txt lets in the search bots for Google, Bing, ChatGPT, Claude, Perplexity and others.
 
+## AI answers and search
+
+![Cars on a road show how often AI names each shop, above a grid of questions and the AI that answered them](docs/answers.png)
+
+Open **AI answers and search** and pick **See an example** to look around first. The example is made up. For your own site:
+
+1. **Set up.** Add your name, your rivals and the questions customers ask before they know you.
+2. **Scan.** It asks each AI and search engine, and saves every answer.
+3. **Look.** Each view answers one question:
+
+| View | Shows |
+|---|---|
+| Who AI names | Your share of answers next to each rival's |
+| Your questions | Which AI names you, which names a rival, and which questions are open |
+| By AI | How each AI treats you and your rivals |
+| Search engines | Your place in the first ten results |
+| Sources | The sites AI links to, and the ones worth getting into |
+| Over time | Whether it is getting better, scan by scan |
+
+4. **Write and publish.** Pick a question that leaves you out. The tool reads your site and the pages AI used, and drafts an
+   answer. Anything it can't find on your site is marked, and the Publish button stays off until you fix it. Then one button
+   opens a GitHub pull request, adds a Markdown file to your branch, or posts to WordPress.
+
+### What it connects to
+
+You bring your own keys, and only the ones you want. There is nothing to buy from us.
+
+| Key | Covers |
+|---|---|
+| [SerpApi](https://serpapi.com) | Google AI Overviews, Google AI Mode, Copilot, Google, Bing, DuckDuckGo, Yahoo, Yandex. Free monthly allowance |
+| [Google Gemini](https://aistudio.google.com/apikey) | Gemini, and writing |
+| [OpenAI](https://platform.openai.com/api-keys) | ChatGPT, and writing |
+| [Perplexity](https://www.perplexity.ai/account/api) | Perplexity |
+| [Anthropic](https://platform.claude.com/settings/keys) | Claude, and writing |
+
+No keys? Pick a square, ask the AI in your browser, and paste the answer in. Everything but the search engines and writing
+works that way. Set up shows how many requests a scan sends. Set a spending limit with each service.
+
+Services retire models often. To use another, set `OPENAI_MODEL`, `GEMINI_MODEL`, `PERPLEXITY_MODEL` or `ANTHROPIC_MODEL`
+before `npm start`. Keys can also come from `OPENAI_API_KEY`, `GEMINI_API_KEY`, `PERPLEXITY_API_KEY`, `ANTHROPIC_API_KEY` and
+`SERPAPI_KEY`.
+
+### How to read it
+
+- ChatGPT, Claude, Gemini and Perplexity are asked through their official services with web search on. The apps can answer
+  differently.
+- The same question can get a different answer tomorrow. Trust the direction over several scans.
+- Questions that contain your name are left out of your share, because the answer nearly always repeats it.
+
 ## What it can't tell you
 
 There is no score, because a made-up number doesn't help you. From outside, no tool can see whether Google has indexed
@@ -41,6 +93,10 @@ promise a ranking.
 
 There is no account and no tracking. Checks go straight from your computer to the site you enter. Your browser remembers
 the last result for each site, so it can tell you what has been fixed.
+
+AI answers, drafts and keys are kept in `.freshnow-seo` in your home folder. Your keys are in a file only you can read, and
+your browser never gets them back. Your questions go to the services you connect. When you write a draft, text from your
+site and the pages AI used goes to the AI that writes it.
 
 ## Command line
 
@@ -69,6 +125,13 @@ your own computer and only answers there. Don't put it on a public server as it 
 ## Contributing
 
 Bug reports and new checks are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md).
+
+## Thanks
+
+The measures here follow the ones used by open-source trackers that came first, mainly
+[limelit open](https://github.com/limelit-co/open) (Apache-2.0) and
+[geo-aeo-tracker](https://github.com/danishashko/geo-aeo-tracker) (MIT). Look at them if you want a hosted dashboard or daily
+tracking at scale. No code was copied. Drafts are turned into web pages with [marked](https://github.com/markedjs/marked) (MIT).
 
 ## License
 
